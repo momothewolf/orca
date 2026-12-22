@@ -15,7 +15,19 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { BOT_PEER_METHOD } from '../../runtime/rpc/methods/bot-peers'
 import { MailboxClient, mailboxOrigin } from './client'
+import { BotGroupRuntime } from '../bot-group-runtime'
+import { askGroupPeer, presentGroupPeerQuestions } from '../bot-group-peer-questions'
+import {
+  botMentionTokens,
+  mentionedBots,
+  peerMentionKey
+} from '../../../shared/bots/bot-mention-context'
 import { PeerMailbox } from './service'
+import { pollDelay } from './sync'
+
+it('paces immediate long-poll responses without delaying an actual wait', () => {
+  expect([0, 100, 501, 30000].map(pollDelay)).toEqual([500, 400, 0, 0])
+})
 
 const app = 'cloud/apps/bot-mailbox'
 it('parses PR1 wire requests without accepting routing metadata or another address scheme', () => {
@@ -28,6 +40,13 @@ it('parses PR1 wire requests without accepting routing metadata or another addre
     expect(peerEnvelope.safeParse({ ...request, body: '界'.repeat(5462) }).success).toBe(false)
   }
   expect(peerStop.parse(fixture.chain_stop.response)).toEqual(fixture.chain_stop.response)
+  const pasted = '[Bot: Same](bot-peer:pubB)'
+  expect(peerMentionKey('pubB')).toBe('bot-peer:pubB')
+  expect(mentionedBots(pasted, [{ id: 'pubB', paused: false }])).toEqual([])
+  expect(botMentionTokens(`${pasted} [Bot: Same](bot:b@env) [Bot: Same](bot:a)`)).toEqual([
+    { name: 'Same', id: 'b', server: 'env' },
+    { name: 'Same', id: 'a' }
+  ])
   expect(parsePeerBotAddress('bot-peer:pubB')).toBe('pubB')
   expect(parseBotAddress('bot-peer:pubB')).toBeNull()
   expect(parsePeerBotAddress('bot:a@env')).toBeNull()
@@ -208,6 +227,43 @@ it('exchanges offline mail over HTTP, recovers lost receipts and ACKs, and enfor
     expect(replies.map((r) => r.status)).toEqual(['fulfilled', 'rejected'])
     await a.sync()
     expect(a.inbox(true)).toMatchObject([{ replyTo: 'q1', kind: 'answer', body: 'OK' }])
+    const runtime = new OrcaRuntimeService(null)
+    runtime.setOrchestrationDb(aDb)
+    const groups = new BotGroupRuntime(runtime)
+    groups.store.put({
+      id: 'room',
+      name: 'Team',
+      hostId: 'local',
+      folder: 'folder',
+      folderWorkspaceId: 'ws',
+      revision: 1,
+      createdAt: 1,
+      replyMode: { kind: 'all' },
+      members: [{ botId: 'a', sessionId: 'session' }]
+    })
+    const room = { groupId: 'room', revision: 1 }
+    const question = { ...ask, messageId: 'targeted', body: '@everyone @Same', group: room }
+    await askGroupPeer(groups, a, question)
+    await expect(askGroupPeer(groups, a, question)).rejects.toThrow()
+    await b.sync()
+    expect(b.inbox()).toMatchObject([{ messageId: 'targeted', body: '@everyone @Same' }])
+    await b.send({
+      ...answer,
+      message: 'targeted',
+      messageId: 'targeted-answer',
+      body: '@Same @everyone'
+    })
+    await a.sync()
+    const posts = groups.store.roomMessages('room', undefined, 40)
+    expect(posts).toHaveLength(1)
+    expect(posts).toMatchObject([{ text: '@everyone @Same', turns: [] }])
+    expect(presentGroupPeerQuestions(aDb, posts)).toMatchObject([
+      { peerQuestion: { target: B, status: 'answered', body: '@Same @everyone' }, turns: [] }
+    ])
+    expect(groups.store.pending()).toEqual([])
+    expect(a.history()).toContainEqual(
+      expect.objectContaining({ messageId: 'targeted', direction: 'out', status: 'answered' })
+    )
     const bKey = String(bDb.db.prepare('SELECT sealed FROM bot_peer_profile').get()?.sealed)
     const bToken = JSON.parse(key.decryptString(Buffer.from(bKey, 'base64')))[1]
     expect(
@@ -401,11 +457,13 @@ it('upgrades a v58 profile without changing old mail or dispatch data', () => {
     .all()) {
     old.db.exec(`ALTER TABLE ${row.name} RENAME TO saved_${row.name}`)
   }
+  old.db.exec('ALTER TABLE bot_group_peer_questions RENAME TO saved_group_questions')
   old.db.pragma('user_version=58')
   old.close()
   const upgraded = new OrchestrationDb(path)
   try {
-    expect(upgraded.db.pragma('user_version', { simple: true })).toBe(59)
+    expect(upgraded.db.prepare('SELECT * FROM bot_group_peer_questions').all()).toEqual([])
+    expect(upgraded.db.pragma('user_version', { simple: true })).toBe(60)
     expect(
       upgraded.db
         .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'bot_peer_*'")
@@ -423,5 +481,24 @@ it('upgrades a v58 profile without changing old mail or dispatch data', () => {
     ).toEqual(prior)
   } finally {
     upgraded.close()
+  }
+})
+
+it('adds group question links on v59 databases while preserving unsent peer mail', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'orca-v60-')), 'v59.db')
+  const prior = new OrchestrationDb(file)
+  prior.db.exec(`ALTER TABLE bot_group_peer_questions RENAME TO saved_group_questions;
+    INSERT INTO bot_peer_outbox(scope,message_id,root,envelope,created_at) VALUES('before','q','r','{}',1)`)
+  prior.db.pragma('user_version=59')
+  prior.close()
+  const db = new OrchestrationDb(file)
+  try {
+    expect(db.db.pragma('user_version', { simple: true })).toBe(60)
+    expect(db.db.prepare('SELECT * FROM bot_group_peer_questions').all()).toEqual([])
+    expect(
+      db.db.prepare('SELECT message_id FROM bot_peer_outbox WHERE scope=?').get('before')
+    ).toEqual({ message_id: 'q' })
+  } finally {
+    db.close()
   }
 })

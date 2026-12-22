@@ -1,3 +1,4 @@
+import { parsePeerBotAddress } from '../../../../shared/bots/peer-mailbox'
 import { useCallback, useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
@@ -30,6 +31,9 @@ export function useBotMentionTargets(
   const clientHosts = usePairedServerClientHosts(hostId)
   return useCallback(
     (id: string, server?: string, client?: string) => {
+      if (parsePeerBotAddress(id) !== null) {
+        return undefined
+      }
       const host = resolveBotMentionTargetHost(
         hostId,
         clientHosts,

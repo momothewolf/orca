@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { setTimeout as delay } from 'node:timers/promises'
+import { loop, syncMailbox } from './sync'
+import { peerHistory, notifyPeerAnswer } from '../../runtime/orchestration/db/bot-peers/history'
 import {
   BOT_PEER_MAILBOX_CAPABILITY,
   peerProfile,
   peerEnvelope,
   type PeerCommand,
+  type PeerHistoryItem,
   type PeerProfile
 } from '../../../shared/bots/peer-mailbox'
 import type { SecretStore } from '../../../shared/secure-storage/secret-store'
@@ -22,11 +24,13 @@ export class PeerMailbox {
   private busy = false
   private writes = Promise.resolve()
   private offline = false
+  private lastSyncAt?: number
 
   constructor(
     private readonly db: OrchestrationDb,
     private readonly secrets?: SecretStore,
-    private readonly background = true
+    private readonly background = true,
+    private readonly onAnswer?: (id: string) => void
   ) {
     db.onClose(() => this.close())
   }
@@ -40,10 +44,20 @@ export class PeerMailbox {
     const client = new http.MailboxClient(profile.origin, signal, token)
     const session = { profile, store, signal, client }
     this.session = session
+    this.lastSyncAt = undefined
     this.locked = false
     this.offline = false
-    if (this.background) {
-      void this.loop(session)
+    if (this.background && profile.permissions.some((p) => p === 'send' || p === 'receive')) {
+      void loop(
+        session,
+        (wait) => this.sync(wait),
+        (offline) => {
+          this.offline = offline
+          if (!offline) {
+            this.lastSyncAt = Date.now()
+          }
+        }
+      )
     }
   }
   async restore() {
@@ -109,10 +123,17 @@ export class PeerMailbox {
         ? {
             ...s.profile,
             offline: this.offline,
-            publications: s.store.publications().map((p) => ({ ...p, replyMode: 'manual' }))
+            lastSyncAt: this.lastSyncAt,
+            peers: s.peers,
+            publications: s.store
+              .publications()
+              .map((p) => ({ ...p, replyMode: 'manual' as const }))
           }
         : {})
     }
+  }
+  get active() {
+    return !!this.session
   }
   get peers() {
     return this.session?.peers
@@ -142,6 +163,9 @@ export class PeerMailbox {
   }
   inbox(all = false) {
     return this.current().store.inbox(all)
+  }
+  history(): PeerHistoryItem[] {
+    return peerHistory(this.db.db, this.current().store.scope)
   }
   async chain(root: string, stop = false) {
     const s = this.current()
@@ -191,6 +215,21 @@ export class PeerMailbox {
     }
     return message
   }
+  // Stage with the group post. Only the returned callback may start network delivery.
+  prepareGroupAsk(c: Extract<Send, { action: 'ask' }>) {
+    const s = this.current()
+    if (c.parent || !s.profile.permissions.includes('send') || s.store.outgoing(c.messageId)) {
+      throw new Error('Invalid group question')
+    }
+    const m = this.stage(s, c)
+    return {
+      scope: s.store.scope,
+      deliver: async () => ({
+        ...(await this.schedule(s, m.messageId)),
+        rootChainId: m.rootChainId
+      })
+    }
+  }
   async send(c: Send) {
     const s = this.current()
     const m = this.stage(s, c)
@@ -233,64 +272,21 @@ export class PeerMailbox {
   }
   async sync(wait = 0) {
     const s = this.current()
-    if (s.profile.permissions.includes('receive')) {
-      let page = await s.client.inbox(s.store.cursor(), wait)
-      for (;;) {
-        s.signal.throwIfAborted()
-        s.store.acceptStops(page.stoppedChains)
-        if (page.stoppedChains.length < 100) {
-          break
-        }
-        page = await s.client.inbox(s.store.cursor(), 0)
-      }
-      if (!s.peers || page.directoryRevision !== s.revision) {
-        await http.refreshDirectory(s)
-      }
-      for (const m of page.messages) {
-        s.signal.throwIfAborted()
-        if (m.spaceId !== s.profile.spaceId) {
-          throw new Error('Mailbox space changed')
-        }
-        s.store.accept(m)
-        const ack = await s.client.ack(m.serverSeq)
-        s.signal.throwIfAborted()
-        s.store.acknowledge(m, ack.status)
-      }
-    }
-    s.signal.throwIfAborted()
-    for (const id of s.store.pending()) {
-      await this.schedule(s, id)
-      await delay(50, undefined, { signal: s.signal })
-    }
-  }
-  private async loop(s: http.Session) {
-    let failures = 0
-    while (!s.signal.aborted) {
-      try {
-        await this.sync(failures === 0 && s.revision !== undefined ? 30 : 0)
-        s.signal.throwIfAborted()
-        this.offline = false
-        failures = 0
-        if (!s.profile.permissions.includes('receive')) {
-          await http.refreshDirectory(s)
-          await delay(30000, undefined, { signal: s.signal, ref: false })
-        }
-      } catch {
-        if (s.signal.aborted) {
-          return
-        }
-        this.offline = true
-        await http.backoff(failures++, s.signal).catch(() => undefined)
-      }
-    }
+    await syncMailbox(s, wait, (id) => this.schedule(s, id), this.onAnswer)
   }
 }
 
 const mailboxes = new WeakMap<object, { mailbox: PeerMailbox; ready: Promise<void> }>()
-export async function mailboxFor(runtime: object, db: OrchestrationDb) {
+export function hasOpenMailbox(runtime: object) {
+  return mailboxes.get(runtime)?.mailbox.active ?? false
+}
+export async function mailboxFor(
+  runtime: { notifyBotGroupsChanged: (ids: string[]) => void },
+  db: OrchestrationDb
+) {
   let entry = mailboxes.get(runtime)
   if (!entry) {
-    const mailbox = new PeerMailbox(db)
+    const mailbox = new PeerMailbox(db, undefined, true, notifyPeerAnswer(runtime, db))
     entry = { mailbox, ready: mailbox.restore() }
     mailboxes.set(runtime, entry)
     db.onClose(() => mailboxes.delete(runtime))

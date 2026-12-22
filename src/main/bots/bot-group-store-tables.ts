@@ -1,3 +1,4 @@
+import { GROUP_PEER_QUESTIONS_SQL } from '../runtime/orchestration/db/schema/migrate-v60'
 import type Database from '../sqlite/sync-database'
 import type { BotGroup } from '../../shared/bots/bot-group'
 
@@ -79,6 +80,7 @@ function indexRemoteAsks(db: Database): boolean {
 
 /** Whether older posts' questions are all indexed. */
 export function createBotGroupTables(db: Database): boolean {
+  db.exec(GROUP_PEER_QUESTIONS_SQL)
   db.exec(`CREATE TABLE IF NOT EXISTS bot_groups (id TEXT PRIMARY KEY, record TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS bot_group_messages (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,

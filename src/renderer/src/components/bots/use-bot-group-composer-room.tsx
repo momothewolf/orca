@@ -29,7 +29,8 @@ export function useBotGroupComposerRoom(
   draftScope: string,
   group: BotGroup | undefined,
   bots: readonly Bot[],
-  onGroupChange: (group: BotGroup) => void
+  onGroupChange: (group: BotGroup) => void,
+  external: NativeChatComposerRoom['mentions']
 ): {
   room: NativeChatComposerRoom | undefined
   mentionNames: string[]
@@ -105,6 +106,7 @@ export function useBotGroupComposerRoom(
             recentKey: botRefKey(bot),
             icon: <BotAvatar bot={bot} className="size-5 shrink-0" />
           })),
+          ...external,
           {
             name: 'everyone',
             icon: <Users className="size-5 shrink-0 p-0.5 text-muted-foreground" />
@@ -112,7 +114,7 @@ export function useBotGroupComposerRoom(
         ],
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')
       },
-    [changeGroup, group, localBots, memberBots, sentDraft, t]
+    [external, changeGroup, group, localBots, memberBots, sentDraft, t]
   )
   return { room, mentionNames, recipientId, localBots }
 }

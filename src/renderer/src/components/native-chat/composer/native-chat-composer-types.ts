@@ -10,6 +10,7 @@ import type { OrchestrationAgentReference } from '../../../../../shared/orchestr
 
 /** A room target `@` lists, e.g. a bot group's member or another bot from a bot's chat. */
 export type NativeChatRoomMention = {
+  pickExternal?: () => void
   name: string
   /** Its value in the `@` menu where names can repeat (bots on two computers); its name when absent. */
   key?: string

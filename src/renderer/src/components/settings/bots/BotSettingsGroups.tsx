@@ -40,6 +40,7 @@ import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-com
 import { useServerBotsEnabled } from './use-server-bots-enabled'
 import { connectorSummary, discordConnectorSummary } from './bot-settings-connector-summary'
 import { useBotSettingsServerDetail } from './bot-settings-server-detail'
+import { PeerMailboxSettingsSection } from './PeerMailboxSettingsSection'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
@@ -377,6 +378,7 @@ function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.
     <BotHostGroup icon={Laptop} title={computer.name} detail={email}>
       <ComputerBots computer={computer} />
       <LocalPairedServers />
+      <PeerMailboxSettingsSection />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
       <ComposioKeySection computer={computer} />

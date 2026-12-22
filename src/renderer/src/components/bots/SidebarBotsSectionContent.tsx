@@ -1,3 +1,4 @@
+import { PeerSidebar } from './peer/PeerEntries'
 import { FolderMinus } from 'lucide-react'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
@@ -369,6 +370,7 @@ export function SidebarBotsSectionContent({
                       }}
                     />
                   ) : null}
+                  {!windowScoped && !tabScoped && <PeerSidebar />}
                   {unresolvedClaims.map(({ claim, bot }) => (
                     <BotWindowUnresolvedBotRow
                       key={`${claim.hostId}|${claim.botId}`}

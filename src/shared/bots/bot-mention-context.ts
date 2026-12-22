@@ -14,6 +14,11 @@ import { isBotGroupMemberSession } from './bot-group'
 /** A chat pick's link scheme; an older Orca matches only `bot:`, so it never reads one as the bot alone. */
 export const BOT_CHAT_MENTION_PREFIX = 'bot-chat:'
 
+// Picker identity only. Never serialize peer choices into a chat draft or model context.
+export function peerMentionKey(publicationId: string): string {
+  return `bot-peer:${publicationId}`
+}
+
 // The name is escaped as markdown link text is, so no name can close the token early or carry an
 // id of its own: the id after it is always the one picked.
 const MENTION =

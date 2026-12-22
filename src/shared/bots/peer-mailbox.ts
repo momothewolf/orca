@@ -129,12 +129,30 @@ export type PeerProfile = z.infer<typeof peerProfile>
 export type PeerPublication = z.infer<typeof peerPublication>
 export type PeerReceipt = z.infer<typeof peerReceipt>
 
+export type PeerStatus = Partial<PeerProfile> & {
+  joined: boolean
+  locked: boolean
+  offline?: boolean
+  lastSyncAt?: number
+  publications?: (PeerPublication & { replyMode: 'manual' })[]
+  peers?: PeerBotRef[]
+}
+export type PeerHistoryItem = PeerEnvelope &
+  Partial<PeerReceipt> & {
+    direction: 'in' | 'out'
+    status: string
+    stopped: boolean
+  }
+export type PeerGroup = NonNullable<Extract<PeerCommand, { action: 'ask' }>['group']>
+export type PeerChain = z.infer<typeof peerChain>
+
 const bot = { bot: peerId }
 const mutation = { messageId: peerId }
 export const BotPeerCommand = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
     z.strictObject({ action: z.literal('join'), url: z.string(), invite: peerId }),
     z.strictObject({ action: z.literal('status') }),
+    z.strictObject({ action: z.literal('history') }),
     z.strictObject({ action: z.literal('leave') }),
     z.strictObject({ action: z.literal('directory') }),
     z.strictObject({
@@ -151,6 +169,13 @@ export const BotPeerCommand = lazyZodSchema(() =>
       action: z.literal('ask'),
       ...mutation,
       fromBot: peerId,
+      group: z
+        .strictObject({
+          groupId: z.string().min(1),
+          threadId: z.string().min(1).optional(),
+          revision: sequence
+        })
+        .optional(),
       to: peerId,
       parent: peerId.optional(),
       subject: envelope.shape.subject.optional(),

@@ -28,6 +28,7 @@ type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
 type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infer V> ? V : never
 
 export function BotGroupMessageList({
+  peerDevice,
   messages,
   hostId,
   groupId,
@@ -49,6 +50,7 @@ export function BotGroupMessageList({
   onReply,
   scrollMessageToTop
 }: {
+  peerDevice?: string
   messages: readonly TimelineMessage[]
   hostId: BotGroup['hostId']
   groupId: string
@@ -278,6 +280,18 @@ export function BotGroupMessageList({
                     scrollMessageToTop={scrollMessageToTop}
                   />
                 ))}
+                {message.peerQuestion && message.peerQuestion.owner === peerDevice && (
+                  <div className="select-text space-y-1 wrap-anywhere">
+                    <p className="text-xs text-chat-foreground-faint">
+                      bot-peer:{message.peerQuestion.target} · {message.peerQuestion.status}
+                    </p>
+                    {message.peerQuestion.body && (
+                      <p className="whitespace-pre-wrap text-sm text-chat-foreground">
+                        {message.peerQuestion.body}
+                      </p>
+                    )}
+                  </div>
+                )}
                 {message.remoteAsks?.map((ask) => (
                   <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
                 ))}

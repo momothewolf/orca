@@ -183,7 +183,9 @@ export type BotGroupTurn = z.infer<typeof BotGroupTurnSchema>
 export type BotGroupReplyOrder = BotGroupPostedReply['order']
 export type BotGroupPostedReply = z.infer<typeof BotGroupPostedReplySchema>
 export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
-export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>
+export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema> & {
+  peerQuestion?: { owner: string; target: string; status: string; body?: string }
+}
 
 /** Whether a line starts a request of its own: a person's post, an item change made outside the
  *  room, or a worker report that landed after a Stop. */

@@ -285,7 +285,9 @@ export async function deliver(s: Session, id: string): Promise<PeerReceipt> {
         throw error
       }
       if (attempt >= 1) {
-        throw new Error(`Delivery pending. Retry with --message-id ${id}`)
+        throw new Error(
+          `Delivery pending. Background sync will retry. For a manual CLI retry, reuse --message-id ${id}`
+        )
       }
       await backoff(attempt, s.signal)
     }

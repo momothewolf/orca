@@ -1,3 +1,4 @@
+import { usePeerEntries } from './peer/PeerEntries'
 import { BotGroupStart } from './BotGroupChatStart'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botGroupReplyDraft } from '../../../../shared/bots/bot-group-mentions'
@@ -104,11 +105,16 @@ export function BotGroupChat({
   )
   const readers = useBotGroupReaders(group, bots, messages)
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
+  const external = usePeerEntries(
+    isVisible && group?.hostId === 'local',
+    group ? { groupId: group.id, threadId, revision: group.revision } : undefined
+  )
   const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,
     group,
     bots,
-    (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) })
+    (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) }),
+    external.mentions
   )
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
   const chosen = chosenId ? sessions.get(chosenId) : undefined
@@ -240,6 +246,7 @@ export function BotGroupChat({
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
       <NativeChatSurface surface={surface} working={working} data-bot-group={group?.id}>
+        {external.panel}
         {group
           ? readers.map((turn) => (
               <BotGroupSessionReader
@@ -297,6 +304,7 @@ export function BotGroupChat({
                     />
                   ) : (
                     <BotGroupMessageList
+                      peerDevice={external.active ? external.device : undefined}
                       messages={messages}
                       hostId={data.group.hostId}
                       groupId={data.group.id}

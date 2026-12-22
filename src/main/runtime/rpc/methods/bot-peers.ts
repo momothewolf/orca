@@ -42,7 +42,22 @@ export const BOT_PEER_METHOD = defineMethod({
       case 'allow':
       case 'unpublish':
         return mailbox.publish(params)
+      case 'history':
+        return mailbox.history()
       case 'ask':
+        if (params.group) {
+          if (context.caller?.kind !== 'desktop') {
+            throw new InvalidArgumentError('Group questions require the local desktop')
+          }
+          runtime.bots.assertEnabled()
+          const { loadBotSubsystems } = await import('../../construction/bot-subsystems-slot')
+          const { askGroupPeer } = await import('../../../bots/bot-group-peer-questions')
+          return askGroupPeer((await loadBotSubsystems()).runtimeBotGroups(runtime), mailbox, {
+            ...params,
+            group: params.group
+          })
+        }
+        return mailbox.send(params)
       case 'reply':
         return mailbox.send(params)
       case 'chain':

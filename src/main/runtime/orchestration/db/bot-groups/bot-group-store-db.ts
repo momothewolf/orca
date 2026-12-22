@@ -1,3 +1,4 @@
+import { GROUP_PEER_QUESTIONS_SQL } from '../schema/migrate-v60'
 import {
   BotGroupLatestSchema,
   BotGroupSchema,
@@ -81,6 +82,7 @@ function indexRemoteAsks(conn: OrchestrationDbConnection): boolean {
 }
 
 export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
+  this.db.exec(GROUP_PEER_QUESTIONS_SQL)
   this.db.exec(`CREATE TABLE IF NOT EXISTS bot_groups (id TEXT PRIMARY KEY, record TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS bot_group_messages (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,

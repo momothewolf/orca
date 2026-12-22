@@ -10,6 +10,8 @@ import {
   BotGroupRenameThread,
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
+import { localMailboxOwner } from './bot-peers'
+import { hasOpenMailbox } from '../../../bots/peer-mailbox/service'
 import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -112,7 +114,12 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
-      return groups.read(params)
+      const page = groups.read(params)
+      if (page.messages.length && localMailboxOwner(context) && hasOpenMailbox(context.runtime)) {
+        const { presentGroupPeerQuestions } = await import('../../../bots/bot-group-peer-questions')
+        page.messages = presentGroupPeerQuestions(groups.db, page.messages)
+      }
+      return page
     }
   }),
   defineMethod({

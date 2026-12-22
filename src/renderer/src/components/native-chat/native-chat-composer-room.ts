@@ -140,8 +140,13 @@ export function useNativeChatComposerMentions(
         drill.enter(id)
         return
       }
-      const token = ownRoom ? undefined : botChatRoom?.token?.(value)
       const member = memberOf(room, value)
+      if (member?.pickExternal) {
+        completeMention('', '')
+        member.pickExternal()
+        return
+      }
+      const token = ownRoom ? undefined : botChatRoom?.token?.(value)
       if (member) {
         // Keyed the way the ranking reads it, so a member with a key but no recentKey still leads.
         recordNativeChatRecentMention(member.recentKey ?? member.name)

@@ -1,3 +1,4 @@
+import { usePeerEntries } from './peer/PeerEntries'
 import { useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { botRefKey, isSameBot } from '@/lib/bot-hosts'
 import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
@@ -50,7 +51,8 @@ export function useBotChatComposerRoom(
   workspaceId: string | undefined,
   hostId: ExecutionHostId | null,
   /** Where the chat's host reads chat picks, its bot's own chats list under it. */
-  selfChats = false
+  selfChats = false,
+  external: NativeChatBotChatRoom['mentions'] = []
 ): NativeChatBotChatRoom | undefined {
   const t = useTranslate()
   const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
@@ -80,43 +82,50 @@ export function useBotChatComposerRoom(
   // What each is for is read once for every chat, and only when someone opens `@`.
   const purposes = useKnownBotPurposes()
   return useMemo(() => {
-    if (listed.length === 0) {
+    if (listed.length === 0 && !external.length) {
       return undefined
     }
     return {
       withFiles: true,
       opened: refreshBotPurposes,
-      mentions: listed.map((bot) => {
-        const own = self !== null && isSameBot(bot, self)
-        const detail = own ? undefined : purposes.get(botRefKey(bot))
-        const elsewhere = bot.hostId !== hostId
-        const hostOffline = elsewhere && !live.includes(bot.hostId)
-        const hostBadge = deriveBotMentionHostBadge({
-          isRemoteHost: elsewhere,
-          hostLabel:
-            bot.hostId === LOCAL_EXECUTION_HOST_ID ? localLabel : hostLabels.get(bot.hostId),
-          hostOffline
-        })
-        return {
-          name: bot.name,
-          // Keyed by bot and computer, so same-named bots on two computers both list.
-          key: botRefKey(bot),
-          id: bot.id,
-          recentKey: botRefKey(bot),
-          icon: <BotAvatar bot={bot} className="size-5 shrink-0" />,
-          ...(detail ? { detail } : {}),
-          ...(hostBadge
-            ? {
-                host: (
-                  <BotMentionHostBadge label={hostBadge.label} inline offline={hostBadge.offline} />
-                )
-              }
-            : {}),
-          ...(hostOffline ? { dimmed: true as const } : {}),
-          ...(own ? { note: t('bots.chat.mentionOwnChats', 'Your other chats') } : {}),
-          ...(bot.paused ? { unavailable: t('bots.chat.mentionPaused', 'Paused') } : {})
-        }
-      }),
+      mentions: [
+        ...listed.map((bot) => {
+          const own = self !== null && isSameBot(bot, self)
+          const detail = own ? undefined : purposes.get(botRefKey(bot))
+          const elsewhere = bot.hostId !== hostId
+          const hostOffline = elsewhere && !live.includes(bot.hostId)
+          const hostBadge = deriveBotMentionHostBadge({
+            isRemoteHost: elsewhere,
+            hostLabel:
+              bot.hostId === LOCAL_EXECUTION_HOST_ID ? localLabel : hostLabels.get(bot.hostId),
+            hostOffline
+          })
+          return {
+            name: bot.name,
+            // Keyed by bot and computer, so same-named bots on two computers both list.
+            key: botRefKey(bot),
+            id: bot.id,
+            recentKey: botRefKey(bot),
+            icon: <BotAvatar bot={bot} className="size-5 shrink-0" />,
+            ...(detail ? { detail } : {}),
+            ...(hostBadge
+              ? {
+                  host: (
+                    <BotMentionHostBadge
+                      label={hostBadge.label}
+                      inline
+                      offline={hostBadge.offline}
+                    />
+                  )
+                }
+              : {}),
+            ...(hostOffline ? { dimmed: true as const } : {}),
+            ...(own ? { note: t('bots.chat.mentionOwnChats', 'Your other chats') } : {}),
+            ...(bot.paused ? { unavailable: t('bots.chat.mentionPaused', 'Paused') } : {})
+          }
+        }),
+        ...external
+      ],
       // Every chat, a bot's own too, names a picked bot by id, so one rule covers them all.
       token: (value: string) => {
         const bot = listed.find((entry) => botRefKey(entry) === value)
@@ -137,7 +146,7 @@ export function useBotChatComposerRoom(
       },
       placeholder: t('bots.chat.mentionPlaceholder', 'Ask anything, @ or /')
     }
-  }, [listed, purposes, self, hostId, live, hostLabels, localLabel, t, clientHosts])
+  }, [external, listed, purposes, self, hostId, live, hostLabels, localLabel, t, clientHosts])
 }
 
 const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null
@@ -187,16 +196,27 @@ export function BotWorkspaceChatRoom({
   const hostBots = useMemo(() => bots.filter((bot) => bot.hostId === hostId), [bots, hostId])
   const ownBot = (self && hostBots.find((bot) => isSameBot(bot, self))) || null
   const picker = useBotChatPicker(hostId, hostBots, ownBot, sessionId)
-  const room = useBotChatComposerRoom(workspaceId ?? undefined, hostId, picker.selfId !== null)
+  const external = usePeerEntries(hostId === LOCAL_EXECUTION_HOST_ID && workspaceId !== undefined)
+  const room = useBotChatComposerRoom(
+    workspaceId ?? undefined,
+    hostId,
+    picker.selfId !== null,
+    external.mentions
+  )
   // Bots a draft names show as they are now, room or not: deleted, paused or renamed.
   const mentionTargets = useBotMentionTargets(hostId)
   const chatTitle = useBotChatMentionTitle(hostId)
   // Keyed by the names so transcript markdown keeps its extension across polls.
-  const key = room?.mentions.map((mention) => mention.name).join('\n') ?? ''
+  const key =
+    room?.mentions
+      .filter((m) => !m.pickExternal)
+      .map((mention) => mention.name)
+      .join('\n') ?? ''
   const names = useMemo(() => (key ? key.split('\n') : null), [key])
   // No group here, so `@everyone` is plain text.
   return (
     <NativeChatMentionEveryoneContext.Provider value={false}>
+      {external.panel}
       <NativeChatMentionNamesContext.Provider value={names}>
         <NativeChatBotChatRoomContext.Provider value={room}>
           <NativeChatBotMentionTargetContext.Provider value={mentionTargets}>
