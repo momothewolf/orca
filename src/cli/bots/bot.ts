@@ -1,3 +1,5 @@
+import { BOT_PEER_HANDLERS } from './bot-peer'
+import type { PeerBotRef } from '../../shared/bots/peer-mailbox'
 import type { Bot } from '../../shared/bot-types'
 import {
   BOT_ROSTER_COMMANDS,
@@ -85,6 +87,7 @@ export async function findBot(
 }
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
+  ...BOT_PEER_HANDLERS,
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
@@ -161,6 +164,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       bots: BotRosterEntry[]
       unreachable?: { name: string }[]
       clients?: BotRosterClient[]
+      peers?: PeerBotRef[]
     }>('bots.roster', {
       ...callerChat(),
       ...(callerTerminalHandle ? { callerTerminalHandle } : {}),
@@ -172,6 +176,11 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       )
       // Computers paired to this Orca: a server's agents reach their bots with --on-client.
       const clients = (value.clients ?? []).map(formatPairedClient)
+      for (const peer of value.peers ?? []) {
+        clients.push(
+          `${JSON.stringify(peer.displayName)} (mailbox device ${peer.deviceId}) bot-peer:${peer.publicationId}`
+        )
+      }
       return value.bots.length === 0
         ? [
             clients.length > 0 ? 'No bots on this computer.' : 'No bots.',

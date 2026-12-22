@@ -145,6 +145,8 @@ every visit to each target across all branches. A reply (`answer` or `decline`)
 also supplies `replyTo` referencing an open question in the chain. Only its original
 target may resolve it once, back to its original source. Replies consume the same
 limits as questions. Resolution and enqueue commit together.
+`maxHops=N` permits hops 0 through N (N+1 messages along a single path).
+`maxVisits=N` permits at most N deliveries to each publication across the chain.
 
 Participants can `GET /v1/chains/{rootChainId}` for
 `{rootChainId,stopped,stoppedAt,stoppedByDeviceId?,maxHops,messageCount,messages}`.

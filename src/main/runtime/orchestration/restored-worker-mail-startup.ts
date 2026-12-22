@@ -9,6 +9,15 @@ export function startRestoredWorkerMailLazy(
   db: OrchestrationDb,
   isCurrent: () => boolean
 ): void {
+  if (db.db.prepare('SELECT 1 FROM bot_peer_profile LIMIT 1').get()) {
+    void import('../../bots/peer-mailbox/service')
+      .then(async ({ mailboxFor }) => {
+        if (isCurrent() && !db.isClosed) {
+          await mailboxFor(runtime, db)
+        }
+      })
+      .catch(() => console.warn('[bots] Could not restore peer mailbox'))
+  }
   void import('../rpc/methods/orchestration/messaging/settled-worker-follow-through')
     .then(({ continueRestoredWorkerMailSoon }) => {
       if (isCurrent()) {

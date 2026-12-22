@@ -25,6 +25,8 @@ import { connectedClientRosters } from '../../orchestration/federation/client-as
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
+import { BOT_PEER_METHOD, localMailboxOwner } from './bot-peers'
+import { cachedPeers } from '../../../bots/peer-mailbox/service'
 import { BOT_LIST_METHOD } from './bots-list'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
@@ -67,6 +69,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
   BOT_LIST_METHOD,
+  BOT_PEER_METHOD,
   defineMethod({
     name: 'bots.roster',
     permission: 'workspace',
@@ -117,7 +120,9 @@ export const BOT_METHODS = [
       // only for this host's own callers, so a paired computer reading it never lists itself.
       const id = paired ? clientAskCallerBotId(runtime, sid ?? params.callerTerminalHandle) : null
       const clients = paired ? connectedClientRosters(runtime, id) : []
-      return clients.length > 0 ? { ...listed, clients } : listed
+      const peers = localMailboxOwner(context) ? cachedPeers(runtime) : undefined
+      const result = clients.length > 0 ? { ...listed, clients } : listed
+      return peers ? { ...result, peers } : result
     }
   }),
   BOT_CREATE_METHOD,

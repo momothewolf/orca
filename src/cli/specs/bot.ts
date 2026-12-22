@@ -1,3 +1,4 @@
+import { BOT_PEER_SPECS } from '../bots/bot-peer'
 import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,
@@ -10,6 +11,7 @@ import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
+  ...BOT_PEER_SPECS,
   {
     path: ['bot', 'create'],
     summary:
